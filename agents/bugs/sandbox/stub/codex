@@ -1,5 +1,7 @@
 #!/bin/sh
-# qa: заглушка — только запись в журнал
+# qa: заглушка Codex — версия из codex-version песочницы (по умолчанию 0.154.0); при файле codex-fail печатает его в stderr и выходит с кодом 1
 . "$(dirname "$0")/_log"
+if [ "$1" = --version ]; then echo "codex-cli $(cat "$QA_SANDBOX/codex-version" 2>/dev/null || echo 0.154.0)"; exit 0; fi
 qa_log "$@"
+[ -f "$QA_SANDBOX/codex-fail" ] && { cat "$QA_SANDBOX/codex-fail" >&2; exit 1; }
 exit 0

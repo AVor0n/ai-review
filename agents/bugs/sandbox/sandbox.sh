@@ -5,8 +5,8 @@ set -eu
 
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
 HERE="$REPO/agents/bugs/sandbox"
-B=${QA_SANDBOX:-${TMPDIR:-/tmp}/pr-reviewer-qa}
-B=${B%/}
+B=${QA_SANDBOX:-${TMPDIR:-/tmp}}
+B=${B%/}; [ -n "${QA_SANDBOX:-}" ] || B="$B/pr-reviewer-qa"
 API_PORT=${QA_API_PORT:-18765}
 WINDOW_PORT=${QA_WINDOW_PORT:-1421}
 LIVE_DATA="$HOME/Library/Application Support/pr-reviewer"
@@ -24,6 +24,9 @@ copy_data() {
     mkdir -p "$DATA"
     # Токен API и pid живого сервиса не копируются: сервис песочницы заведёт свой токен
     [ -d "$LIVE_DATA" ] && rsync -a --exclude api-token --exclude worker.pid --exclude tmp --exclude 'backup-*' "$LIVE_DATA/" "$DATA/"
+    # Список моделей Codex: GET /models читает его из ~/.codex песочницы
+    mkdir -p "$B/home/.codex"
+    [ -f "$HOME/.codex/models_cache.json" ] && cp "$HOME/.codex/models_cache.json" "$B/home/.codex/"
     echo "данные: $DATA"
 }
 
