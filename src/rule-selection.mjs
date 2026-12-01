@@ -18,7 +18,12 @@ const VOCABULARY_SCHEMA = join(TOOL_DIR, 'schema/rule-vocabulary.schema.json');
 const RULE_TAGS_SCHEMA = join(TOOL_DIR, 'schema/rule-tags.schema.json');
 const PR_TAGS_SCHEMA = join(TOOL_DIR, 'schema/pr-tags.schema.json');
 const MAX_DIFF_CHARS = 40_000;
-const MAX_TAGS = 3;
+const MAX_LESSON_TAGS = 3;
+// В больших PR нужный тег не попадал в первые три (исследование #24): у PR — все подходящие теги, но не больше шести
+const MAX_PR_TAGS = 6;
+// Тег «тесты» ставится и без модели, если в словаре он есть, а PR меняет тестовые файлы: модель пропускала его в больших PR
+export const TESTS_TAG = 'тесты';
+export const isTestFile = (path) => /(^|\/)(src\/test|e2e)\//.test(path) || /\.(test|spec)\.[^/]+$/.test(path);
 export const STRATEGIES = { T: 'T', G: 'G', TG: 'TG', G2: 'G′', TG2: 'TG′' };
 
 export const loadSelection = (slug) => readJson(selectionFile(slug), null);
@@ -51,12 +56,20 @@ const runTagging = async (config, workDir, kind, slug, prompt, schemaPath, timeo
 const renderVocabulary = (vocabulary) => vocabulary.map(({ tag, description }) => `- «${tag}» — ${description}`).join('\n');
 const renderLessons = (lessons) => lessons.map((lesson) => `- [${lesson.id}] ${lesson.text}`).join('\n');
 
-// Только теги словаря, не больше трёх; «общее» — единственный тег правила, которое нужно любому PR
-const cleanTags = (tags, vocabulary, { allowGeneral }) => {
+// Только теги словаря; «общее» — единственный тег правила, которое нужно любому PR
+const cleanTags = (tags, vocabulary, { allowGeneral, max }) => {
     const known = new Map(vocabulary.map(({ tag }) => [tag.trim().toLowerCase(), tag]));
     const normalized = [...new Set(tags.map((tag) => tag.trim().toLowerCase()))];
     if (allowGeneral && normalized.includes(GENERAL)) return [GENERAL];
-    return normalized.map((tag) => known.get(tag)).filter(Boolean).slice(0, MAX_TAGS);
+    return normalized.map((tag) => known.get(tag)).filter(Boolean).slice(0, max);
+};
+
+// Теги PR: ответ модели и тег «тесты» по файлам. auto — теги, поставленные без модели, для отчёта
+export const prTagsFor = (answerTags, vocabulary, files) => {
+    const tags = cleanTags(answerTags, vocabulary, { allowGeneral: false, max: MAX_PR_TAGS });
+    const testsTag = vocabulary.find(({ tag }) => tag.trim().toLowerCase() === TESTS_TAG)?.tag;
+    const auto = testsTag && !tags.includes(testsTag) && files.some(isTestFile) ? [testsTag] : [];
+    return { tags: [...tags, ...auto], auto };
 };
 
 const LESSON_TAG_RULES = `Каждому правилу поставь от одного до трёх тегов словаря: в каких PR ревьюеру понадобится это правило. Если правило нужно в любом PR (общий стиль ревью, что вообще не замечать), поставь единственный тег «${GENERAL}». Не придумывай теги вне словаря.`;
@@ -87,7 +100,7 @@ ${renderLessons(lessons)}
 
 Ничего не изменяй в файлах. Верни JSON по схеме.`;
 
-const prTagsPrompt = (repo, vocabulary, { pr, description, commits, files, diff }) => `Определи, какие теги закрытого словаря относятся к pull request в репозитории \`${repo.workspace}/${repo.slug}\`. По тегам будут подобраны правила для ревью этого PR, поэтому пропущенный тег хуже лишнего: ставь тег, если PR хоть как-то затрагивает его область или действие. Если не подходит ни один — верни пустой список.
+const prTagsPrompt = (repo, vocabulary, { pr, description, commits, files, diff }) => `Определи, какие теги закрытого словаря относятся к pull request в репозитории \`${repo.workspace}/${repo.slug}\`. По тегам будут подобраны правила для ревью этого PR, поэтому пропущенный тег хуже лишнего: ставь тег, если PR хоть как-то затрагивает его область или действие. Ставь все подходящие теги, а не только главные, но не больше ${MAX_PR_TAGS}: если подходит больше, оставь самые важные для ревью. Если не подходит ни один — верни пустой список.
 
 Словарь:
 
@@ -117,7 +130,7 @@ const applyLessonTags = (data, lessons, answer) => {
     const ids = new Set(lessons.map((lesson) => lesson.id));
     for (const { id, tags } of answer.lessons ?? []) {
         if (!ids.has(id)) continue;
-        const clean = cleanTags(tags, data.vocabulary, { allowGeneral: true });
+        const clean = cleanTags(tags, data.vocabulary, { allowGeneral: true, max: MAX_LESSON_TAGS });
         if (clean.length) data.lessonTags[id] = clean;
     }
 };
@@ -246,7 +259,7 @@ export const shadowSelect = async (ctx, repo, pr, { clone, head, diff, files, de
     await bindLessonFiles(ctx.bitbucket, repo, data, lessons);
     const commits = (git(clone, ['log', '--format=%s', `${ref}..${resolveCommit(clone, head)}`]) ?? '').split('\n').filter(Boolean).slice(0, 50);
     const answer = await runTagging(ctx.config, workDir, 'rule-pr-tags', repo.slug, prTagsPrompt(repo, data.vocabulary, { pr, description, commits, files, diff }), PR_TAGS_SCHEMA, SHADOW_TAGGING_MINUTES);
-    const prTags = cleanTags(answer.tags ?? [], data.vocabulary, { allowGeneral: false });
+    const { tags: prTags, auto: autoTags } = prTagsFor(answer.tags ?? [], data.vocabulary, files);
     let graph = null;
     try {
         graph = await loadGraph(repo, clone, ref, data.graph);
@@ -269,6 +282,7 @@ export const shadowSelect = async (ctx, repo, pr, { clone, head, diff, files, de
         pr: pr.id,
         head,
         tags: prTags,
+        autoTags,
         files,
         communities: prCommunities,
         graphCommit: graph?.commit ?? null,

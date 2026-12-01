@@ -28,9 +28,11 @@ const recompute = ({ row, data, stats, outcomes, texts }) => {
 };
 
 // Эталон — appliedLessons запусков ревью этой головы; строгий эталон — правила, на которых основаны замечания.
+// Строгий по принятым — только замечания, которые исправили или отложили: правило отклонённого замечания подбору не нужно.
 // «При размере T» — подбор обрезан по рангу до числа правил, которое выбрал T: иначе больший подбор выигрывает полноту даром.
 // TG начинается с правил T, обрезка дала бы ровно T, поэтому для TG — прирост к T на тех же головах: base* — показатели T
 const UNIONS = new Set(['TG', 'TG2']);
+const ACCEPTED = new Set(['addressed', 'deferred']);
 export const selectionReport = ({ repo = null, since = null } = {}) => {
     const rows = loadJsonl(JOURNAL_FILE).filter((row) => (!repo || row.repo === repo) && (!since || row.at >= since));
     const stats = loadStats().filter((entry) => Array.isArray(entry.appliedLessons));
@@ -41,13 +43,16 @@ export const selectionReport = ({ repo = null, since = null } = {}) => {
         const texts = new Map(loadMemory(slug).map((lesson) => [lesson.id, lesson.text]));
         const own = rows.filter((row) => row.repo === slug).sort((a, b) => a.at.localeCompare(b.at));
         const strict = new Map(own.map((row) => [row, new Set()]));
+        const accepted = new Map(own.map((row) => [row, new Set()]));
         for (const outcome of outcomes.filter((item) => item.repo === slug)) {
             const posted = new Date(Date.parse(outcome.at) - outcome.hours * 3600_000 + POSTED_SLACK_MS).toISOString();
             const row = own.findLast((candidate) => candidate.pr === outcome.pr && candidate.at <= posted);
-            if (row) outcome.lessons.forEach((id) => strict.get(row).add(id));
+            if (!row) continue;
+            outcome.lessons.forEach((id) => strict.get(row).add(id));
+            if (ACCEPTED.has(outcome.outcome)) outcome.lessons.forEach((id) => accepted.get(row).add(id));
         }
         const keys = ['all', ...Object.keys(STRATEGIES)];
-        const totals = Object.fromEntries(keys.map((key) => [key, { heads: 0, hits: 0, reference: 0, picked: 0, equalHits: 0, strictHits: 0, strictReference: 0, count: 0, chars: 0, baseHits: 0, baseStrictHits: 0, baseCount: 0 }]));
+        const totals = Object.fromEntries(keys.map((key) => [key, { heads: 0, hits: 0, reference: 0, picked: 0, equalHits: 0, strictHits: 0, strictReference: 0, acceptedHits: 0, acceptedReference: 0, count: 0, chars: 0, baseHits: 0, baseStrictHits: 0, baseCount: 0 }]));
         const misses = [];
         let runs = 0;
         for (const row of own) {
@@ -79,6 +84,10 @@ export const selectionReport = ({ repo = null, since = null } = {}) => {
                     if (ids.has(id)) total.strictHits++;
                     else misses.push({ pr: row.pr, head: row.head, strategy: key, id });
                 }
+                for (const id of accepted.get(row)) {
+                    total.acceptedReference++;
+                    if (ids.has(id)) total.acceptedHits++;
+                }
             }
         }
         repos.push({ repo: slug, heads: own.length, runs, totals, misses });
@@ -92,13 +101,13 @@ export const renderSelectionReport = (report) => {
     for (const { repo, heads, runs, totals, misses } of report.repos) {
         const texts = new Map(loadMemory(repo).map((lesson) => [lesson.id, lesson.text]));
         lines.push(`## ${repo} · голов ${heads}, запусков ревью ${runs}`);
-        const table = ['| Стратегия | Полнота | При размере T / прирост к T | Строгая полнота | Точность | Правил в среднем | Знаков в среднем |', '|---|---|---|---|---|---|---|'];
+        const table = ['| Стратегия | Полнота | При размере T / прирост к T | Строгая полнота | Строгая по принятым | Точность | Правил в среднем | Знаков в среднем |', '|---|---|---|---|---|---|---|---|'];
         for (const [key, total] of Object.entries(totals)) {
             if (!total.heads) continue;
             const name = key === 'all' ? 'Вся память' : STRATEGIES[key];
             const equal = key === 'all' ? '—' : UNIONS.has(key) ? gain(total) : percent(total.equalHits, total.reference);
-            const strictLine = total.strictReference ? `${percent(total.strictHits, total.strictReference)} (${total.strictHits}/${total.strictReference})` : '—';
-            table.push(`| ${name} | ${percent(total.hits, total.reference)} (${total.hits}/${total.reference}) | ${equal} | ${strictLine} | ${percent(total.hits, total.picked)} | ${Math.round(total.count / total.heads)} | ${Math.round(total.chars / total.heads)} |`);
+            const share = (hits, reference) => (reference ? `${percent(hits, reference)} (${hits}/${reference})` : '—');
+            table.push(`| ${name} | ${share(total.hits, total.reference)} | ${equal} | ${share(total.strictHits, total.strictReference)} | ${share(total.acceptedHits, total.acceptedReference)} | ${percent(total.hits, total.picked)} | ${Math.round(total.count / total.heads)} | ${Math.round(total.chars / total.heads)} |`);
         }
         lines.push(table.join('\n'));
         if (misses.length) {
