@@ -529,6 +529,17 @@
   color: var(--label-2);
 }
 
+/* Подвал с предупреждением: значок в начале первой строки, текст переносится рядом с ним, а не под значок */
+.section__footer--warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.section__footer--warning .icon {
+  margin-top: 1px;
+}
+
 .section__empty {
   padding: var(--space-12);
   font-size: var(--text-body);

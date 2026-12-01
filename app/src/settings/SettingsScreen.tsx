@@ -437,8 +437,9 @@ export const SettingsScreen = ({
                         </div>
                         <div className="section__footer">{t('settings.models.footer')}</div>
                         {models.codexOutdated && (
-                            <div className="section__footer selectable">
-                                <Icon id="i-warning-fill" className="icon limit__stale" /> {t('settings.models.codexOutdated', { ...models.codexOutdated, path: models.codexOutdated.path ?? 'codex' })}
+                            <div className="section__footer section__footer--warning selectable">
+                                <Icon id="i-warning-fill" className="icon limit__stale" />
+                                <span>{t('settings.models.codexOutdated', { ...models.codexOutdated, path: models.codexOutdated.path ?? 'codex' })}</span>
                             </div>
                         )}
                     </div>
