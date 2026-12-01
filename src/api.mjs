@@ -4,6 +4,7 @@ import { chmodSync, closeSync, createReadStream, existsSync, fstatSync, mkdirSyn
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { extname, isAbsolute, join, resolve, sep } from 'node:path';
+import { codexCli } from './agents.mjs';
 import { lessonUsage } from './memory-review.mjs';
 import { loadQaState } from './qa.mjs';
 import { loadMemoryHistory, readMemory } from './memory.mjs';
@@ -257,6 +258,7 @@ const routes = (deps) => {
             read: () => ({
                 cursor: readJson(join(DATA_DIR, 'cursor-models.json'), null),
                 codex: readJson(join(homedir(), '.codex/models_cache.json'), null),
+                codexCli: deps.codexCli(),
             }),
         },
 
@@ -483,6 +485,7 @@ export const createApi = (overrides = {}) => {
         secretStatus,
         saveSecret,
         runCli,
+        codexCli,
         configDir: TOOL_DIR,
         ...overrides,
         token: overrides.token ?? ensureToken(),

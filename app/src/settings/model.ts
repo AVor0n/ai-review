@@ -23,11 +23,26 @@ export const claudeModels = () => [
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export type CodexModel = { slug: string; display_name: string; visibility?: string; default_reasoning_level?: string | null; supported_reasoning_levels?: { effort: string }[] | null };
-export type Models = { codex: CodexModel[]; cursor: Option[] };
+export type CodexOutdated = { cache: string; cli: string; path: string | null };
+export type Models = { codex: CodexModel[]; cursor: Option[]; codexOutdated?: CodexOutdated | null };
 
-export const parseModels = (raw: { codex?: { models?: CodexModel[] } | null; cursor?: { models?: Option[] } | null } | undefined): Models => ({
+const newer = (a: string, b: string) => {
+    const [left, right] = [a, b].map((version) => version.split(/[.-]/).slice(0, 3).map(Number));
+    const index = left.findIndex((part, position) => part !== right[position]);
+    return index >= 0 && left[index] > right[index];
+};
+
+// Кеш моделей пишет любой Codex на машине. Если его записал Codex новее того, что запускает ревью, в списке есть модели,
+// которых этот CLI не знает, и ревью с ними падает (BUG-034). Какие именно — кеш не говорит, поэтому только предупреждение
+export const codexOutdated = (cache: string | undefined, cli: { version: string; path: string | null } | null | undefined): CodexOutdated | null =>
+    cache && cli && newer(cache, cli.version) ? { cache, cli: cli.version, path: cli.path } : null;
+
+export const parseModels = (
+    raw: { codex?: { models?: CodexModel[]; client_version?: string } | null; cursor?: { models?: Option[] } | null; codexCli?: { version: string; path: string | null } | null } | undefined,
+): Models => ({
     codex: (raw?.codex?.models ?? []).filter((model) => model.visibility === 'list'),
     cursor: raw?.cursor?.models ?? [],
+    codexOutdated: codexOutdated(raw?.codex?.client_version, raw?.codexCli),
 });
 
 const codexEfforts = (model: CodexModel | undefined) => model?.supported_reasoning_levels?.map((level) => level.effort) ?? ['low', 'medium', 'high'];

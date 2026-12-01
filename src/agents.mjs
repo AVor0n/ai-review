@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -24,6 +24,21 @@ export const killAgents = () => {
 
 // Токены CLI — в Keychain: у Claude это `claude setup-token` (обычная OAuth-сессия в фоне протухает), у Cursor — API-ключ
 const readKeychain = (keychainService) => readSecret(keychainService);
+
+// Сервер может ответить CLI целой HTML-страницей: разметку и стили убираем, а от длинного текста оставляем начало
+// (там статус ответа) и конец (там последняя строка ошибки) — BUG-034
+export const processOutput = (text, limit = 800) => {
+    const plain = /<(html|!doctype|body|head|style)\b/i.test(text)
+        ? text
+              .replace(/<(style|script)\b[\s\S]*?(<\/\1>|$)/gi, ' ')
+              .replace(/<[^>]*>/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+        : text.trim();
+    if (plain.length <= limit) return plain;
+    const head = Math.round(limit * 0.6);
+    return `${plain.slice(0, head)} … ${plain.slice(-(limit - head))}`;
+};
 
 const runProcess = (command, args, { cwd, input, timeoutMs, env, unset = [], onLine }) =>
     new Promise((resolve, reject) => {
@@ -55,7 +70,7 @@ const runProcess = (command, args, { cwd, input, timeoutMs, env, unset = [], onL
             running.delete(child);
             if (code === 0) resolve(stdout);
             else if (timedOut) reject(new Error(`${command}: превышен таймаут ${Math.round(timeoutMs / 60000)} мин`));
-            else reject(new Error(`${command} завершился с кодом ${code}: ${stderr.slice(-800) || stdout.slice(-800)}`));
+            else reject(new Error(`${command} завершился с кодом ${code}: ${processOutput(stderr) || processOutput(stdout)}`));
         });
         child.stdin.end(input);
     });
@@ -222,6 +237,18 @@ const runCodex = async (agent, { cwd, prompt, workDir, schemaPath }) => {
         { cwd, input: prompt, timeoutMs: agent.timeoutMinutes * 60_000 },
     );
     return { data: parseLoose(readFileSync(outputFile, 'utf8')), usage: codexUsage(agent, events) };
+};
+
+// Тот codex, которым сервис запустит ревью. Список моделей в ~/.codex/models_cache.json пишет любой Codex на машине,
+// в том числе более новый (из приложения ChatGPT), и в нём бывают модели, которых этот CLI не знает (BUG-034)
+let codexCliCache = null;
+export const codexCli = () => {
+    if (codexCliCache && Date.now() - codexCliCache.at < 60_000) return codexCliCache.value;
+    const version = spawnSync('codex', ['--version'], { encoding: 'utf8', timeout: 5000 }).stdout?.match(/\d+\.\d+\.\d+/)?.[0];
+    const path = version ? spawnSync('sh', ['-c', 'command -v codex'], { encoding: 'utf8', timeout: 5000 }).stdout?.trim() || null : null;
+    const value = version ? { version, path } : null;
+    codexCliCache = { at: Date.now(), value };
+    return value;
 };
 
 // Cursor CLI подхватывает из домашней папки хуки (~/.cursor/hooks.json и даже ~/.claude/settings.json), правила и MCP,

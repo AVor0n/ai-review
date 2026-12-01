@@ -1373,7 +1373,7 @@
         "/models": {
             "get": {
                 "summary": "Списки моделей Cursor и Codex",
-                "description": "cursor — cursor-models.json, codex — кэш Codex CLI.",
+                "description": "cursor — cursor-models.json, codex — кэш Codex CLI (его пишет любой Codex на машине), codexCli — тот Codex, которым сервис запускает ревью.",
                 "responses": {
                     "200": {
                         "description": "Готово",
@@ -1393,11 +1393,30 @@
                                             "type": "object",
                                             "description": "Модели Codex",
                                             "additionalProperties": true
+                                        },
+                                        "codexCli": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "description": "Codex CLI сервиса; null — не найден",
+                                            "properties": {
+                                                "version": {
+                                                    "type": "string"
+                                                },
+                                                "path": {
+                                                    "nullable": true,
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "version",
+                                                "path"
+                                            ]
                                         }
                                     },
                                     "required": [
                                         "cursor",
-                                        "codex"
+                                        "codex",
+                                        "codexCli"
                                     ]
                                 }
                             }

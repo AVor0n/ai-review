@@ -3,7 +3,7 @@ import schema from '../../../schema/config.schema.json';
 import { setLang } from '../i18n';
 import type { TokenInfo } from '../model/derive';
 import { configProblem, highlight, jsonSyntaxError } from './configText';
-import { buildInfo, configPath, effortOptions, fieldDescription, limitView, modelChange, modelOptions, pathTitle, saveCommand, stepInterval, tokensSummary, tokenStatus, type Models } from './model';
+import { buildInfo, codexOutdated, configPath, effortOptions, fieldDescription, limitView, modelChange, modelOptions, parseModels, pathTitle, saveCommand, stepInterval, tokensSummary, tokenStatus, type Models } from './model';
 
 const NOW = new Date('2026-11-26T12:00:00Z');
 const models: Models = {
@@ -16,6 +16,17 @@ const models: Models = {
 const token = (patch: Partial<TokenInfo>): TokenInfo => ({ id: 'bitbucket', title: 'Bitbucket', lifetimeDays: 365, expiresAt: null, daysLeft: null, isExpired: false, isExpiring: false, ...patch });
 
 describe('настройки', () => {
+    it('список моделей Codex от более нового Codex, чем CLI сервиса, — предупреждение (BUG-034)', () => {
+        const cli = { version: '0.154.0', path: '/opt/homebrew/bin/codex' };
+        expect(parseModels({ codex: { client_version: '0.171.0', models: [] }, cursor: null, codexCli: cli }).codexOutdated).toEqual({ cache: '0.171.0', cli: '0.154.0', path: '/opt/homebrew/bin/codex' });
+        expect(codexOutdated('0.154.0', cli)).toBeNull();
+        expect(codexOutdated('0.99.0', cli)).toBeNull();
+        expect(codexOutdated('1.0.0', cli)).not.toBeNull();
+        expect(codexOutdated('0.171.0-alpha.13', { version: '0.172.0', path: null })).toBeNull();
+        expect(codexOutdated(undefined, cli)).toBeNull();
+        expect(codexOutdated('0.171.0', null)).toBeNull();
+    });
+
     it('интервал шагает по разреженной шкале и не выходит за края', () => {
         expect(stepInterval(15, 1)).toBe(20);
         expect(stepInterval(15, -1)).toBe(10);

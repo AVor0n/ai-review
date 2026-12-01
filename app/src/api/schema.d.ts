@@ -1534,7 +1534,7 @@ export interface paths {
         };
         /**
          * Списки моделей Cursor и Codex
-         * @description cursor — cursor-models.json, codex — кэш Codex CLI.
+         * @description cursor — cursor-models.json, codex — кэш Codex CLI (его пишет любой Codex на машине), codexCli — тот Codex, которым сервис запускает ревью.
          */
         get: {
             parameters: {
@@ -1559,6 +1559,11 @@ export interface paths {
                             /** @description Модели Codex */
                             codex: {
                                 [key: string]: unknown;
+                            } | null;
+                            /** @description Codex CLI сервиса; null — не найден */
+                            codexCli: {
+                                version: string;
+                                path: string | null;
                             } | null;
                         };
                     };

@@ -43,6 +43,7 @@ before(async () => {
             saved.cli.push(args);
             return cliResult;
         },
+        codexCli: () => ({ version: '0.154.0', path: '/opt/homebrew/bin/codex' }),
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = server.address().port;
@@ -93,6 +94,9 @@ test('ответы соответствуют схеме', async () => {
     const status = await call('GET', '/status');
     assert.deepEqual(conforms('GET', '/status', status.json), []);
     assert.deepEqual(conforms('GET', '/secrets', (await call('GET', '/secrets')).json), []);
+    const models = await call('GET', '/models');
+    assert.deepEqual(conforms('GET', '/models', models.json), []);
+    assert.deepEqual(models.json.codexCli, { version: '0.154.0', path: '/opt/homebrew/bin/codex' });
     writeFileSync(join(DATA_DIR, 'stats.jsonl'), [{ at: '2026-11-01T00:00:00Z', repo: 'backend' }, { at: '2026-11-20T00:00:00Z', repo: 'backend' }, { at: '2026-11-21T00:00:00Z', repo: 'frontend' }].map((row) => JSON.stringify(row)).join('\n'));
     const stats = await call('GET', '/stats?since=2026-11-10&repo=backend');
     assert.deepEqual(stats.json.map((row) => row.at), ['2026-11-20T00:00:00Z']);

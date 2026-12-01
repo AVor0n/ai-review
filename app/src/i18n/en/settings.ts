@@ -55,6 +55,7 @@ export const settings: Messages<typeof Ru> = {
         auto: 'Whether the model takes part in background review. When off, it doesn’t review or reply in threads in the background, but runs when you click its icon in Overview.',
         opusLatest: 'Opus (latest)',
         defaultEffort: 'Default',
+        codexOutdated: 'The Codex model list was written by Codex {cache}, but reviews run Codex {cli} ({path}). Newer models may fail to start — update this Codex CLI.',
     },
     limit: {
         unavailable: 'limit unavailable',
