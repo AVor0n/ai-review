@@ -31,3 +31,39 @@ test('старый образ бэкенда QA — только <qa.backend>-qa
     assert.deepEqual(legacyBackendImages(images, 'acme-backend'), ['acme-backend-qa:6b688e561599']);
     assert.deepEqual(legacyBackendImages(images, undefined), []);
 });
+
+test('новый SSH-хост Bitbucket (#76): меняется только git@bitbucket.org, остальное как было', async () => {
+    const { bitbucketSshRemote } = await import('../src/git.mjs');
+    assert.equal(bitbucketSshRemote('git@bitbucket.org:team/web.git'), 'git@ssh.bitbucket.org:team/web.git');
+    assert.equal(bitbucketSshRemote('ssh://git@bitbucket.org/team/web.git'), 'ssh://git@ssh.bitbucket.org/team/web.git');
+    for (const remote of ['git@ssh.bitbucket.org:team/web.git', 'https://bitbucket.org/team/web.git', 'git@github.com:team/web.git', '/home/me/web', undefined]) {
+        assert.equal(bitbucketSshRemote(remote), remote);
+    }
+});
+
+test('перенос на ssh.bitbucket.org: config.json получает новые адреса, без старых — ничего', async () => {
+    const { sshHostPatch } = await import('../src/migrate.mjs');
+    const config = { repos: [{ workspace: 'team', slug: 'web', remote: 'git@bitbucket.org:team/web.git', source: '/src/web' }, { workspace: 'team', slug: 'api', remote: 'git@ssh.bitbucket.org:team/api.git' }] };
+    assert.deepEqual(sshHostPatch(config), {
+        repos: [{ workspace: 'team', slug: 'web', remote: 'git@ssh.bitbucket.org:team/web.git', source: '/src/web' }, config.repos[1]],
+    });
+    assert.equal(sshHostPatch({ repos: [config.repos[1]] }), null);
+    assert.equal(sshHostPatch({ repos: [] }), null);
+});
+
+test('клон со старым origin получает новый адрес, чужой origin не трогается', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { fixOrigin, originOf } = await import('../src/git.mjs');
+    const repo = (origin) => {
+        const dir = mkdtempSync(join(tmpdir(), 'pr-reviewer-origin-'));
+        execFileSync('git', ['init', '--quiet', dir]);
+        execFileSync('git', ['remote', 'add', 'origin', origin], { cwd: dir });
+        return dir;
+    };
+    const old = repo('git@bitbucket.org:team/web.git');
+    assert.equal(fixOrigin(old), 'git@ssh.bitbucket.org:team/web.git');
+    assert.equal(originOf(old), 'git@ssh.bitbucket.org:team/web.git');
+    const other = repo('git@github.com:team/web.git');
+    fixOrigin(other);
+    assert.equal(originOf(other), 'git@github.com:team/web.git');
+});

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { cloneDir, ensureClone, isCloned, originOf, removeClone } from './git.mjs';
+import { bitbucketSshRemote, cloneDir, ensureClone, isCloned, originOf, removeClone } from './git.mjs';
 import { refreshSnapshot } from './snapshot.mjs';
 import { loadConfig, log, removePrSnapshot, saveConfig } from './store.mjs';
 
@@ -55,7 +55,8 @@ export const addRepo = async (bitbucket, ref, { source } = {}) => {
     }
     // Запрос заодно проверяет, что токен видит репозиторий, — иначе ревью потом молча падало бы каждые 15 минут
     const info = await bitbucket.getRepository(parsed.workspace, parsed.slug);
-    const remote = info.links.clone.find((link) => link.name === 'ssh')?.href ?? `git@bitbucket.org:${parsed.workspace}/${info.slug}.git`;
+    // API может ещё отдавать старый хост bitbucket.org — он SSH больше не принимает (#76)
+    const remote = bitbucketSshRemote(info.links.clone.find((link) => link.name === 'ssh')?.href ?? `git@ssh.bitbucket.org:${parsed.workspace}/${info.slug}.git`);
     if (source && !existsSync(join(source, '.git'))) throw new Error(`${source} — не git-репозиторий`);
 
     const repo = { workspace: parsed.workspace, slug: info.slug, remote };

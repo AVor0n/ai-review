@@ -166,7 +166,7 @@ The service runs on Linux and in WSL2 the same way as on macOS. On Windows the t
 
     then run `wsl --shutdown` in PowerShell and open Ubuntu again.
 
-3. **In Ubuntu** install Node 22+ (for example with [nvm](https://github.com/nvm-sh/nvm)), `git`, the model CLIs (`claude`, `codex`, optionally `cursor-agent`), optionally `uv`. Sign in to Codex: `codex login`. Add an SSH key with access to the repositories (`ssh -T git@bitbucket.org` should answer).
+3. **In Ubuntu** install Node 22+ (for example with [nvm](https://github.com/nvm-sh/nvm)), `git`, the model CLIs (`claude`, `codex`, optionally `cursor-agent`), optionally `uv`. Sign in to Codex: `codex login`. Add an SSH key with access to the repositories (`ssh -T git@ssh.bitbucket.org` should answer).
 
 4. Clone PR Reviewer into the Linux home folder (not into `/mnt/c/…`: git and Node are slow there). When moving from a Mac, import the archive (Windows paths are visible as `/mnt/c/Users/<name>/…`):
 

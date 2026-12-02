@@ -1,7 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeLegacyBackendImages } from './qa.mjs';
-import { DATA_DIR, loadConfig, readJson, saveConfig, writeJson } from './store.mjs';
+import { bitbucketSshRemote, cloneDir, fixOrigin, isCloned } from './git.mjs';
+import { CONFIG_FILE, DATA_DIR, loadConfig, readJson, saveConfig, writeJson } from './store.mjs';
 
 // Однократный перенос в config.json значений, которые до #40 были зашиты в код: шаблон веток, репозитории QA,
 // префикс для показа. Чтобы у пользователя ничего не поменялось, значения выводятся из его же данных —
@@ -58,6 +59,12 @@ export const projectNamesPatch = (config, { branches, testedRepos }) => {
     return Object.keys(patch).length ? patch : null;
 };
 
+// Bitbucket перенёс SSH на ssh.bitbucket.org (#76): новые адреса repos[].remote. null — менять нечего
+export const sshHostPatch = (config) => {
+    const repos = (config.repos ?? []).map((repo) => (repo.remote ? { ...repo, remote: bitbucketSshRemote(repo.remote) } : repo));
+    return repos.some((repo, index) => repo.remote !== config.repos[index].remote) ? { repos } : null;
+};
+
 const snapshotBranches = (slugs) => slugs.flatMap((slug) => (readJson(join(DATA_DIR, 'prs', `${slug}.json`), null)?.prs ?? []).map((pr) => pr.source ?? ''));
 
 const testedRepos = () => {
@@ -90,4 +97,16 @@ export const runMigrations = ({ log = () => {} } = {}) => {
     // Образ бэкенда QA со старым именем <qa.backend>-qa (590 МБ) — только у старой установки и после переноса: qa.backend пишет он.
     // Удаляется, когда Docker ответит; до тех пор попытка при каждом запуске CLI
     if (!done.qaImages && (!legacy || removeLegacyBackendImages(loadConfig().qa?.backend))) mark('qaImages');
+    // Новый SSH-хост Bitbucket — в config.json и в origin служебных клонов. Клоны, которые появятся позже со старым
+    // адресом (перенос данных с другой машины), чинят ensureClone и fetchOrigin. Нет config.json — новая установка, менять нечего
+    if (!done.sshHost) {
+        const config = existsSync(CONFIG_FILE) ? loadConfig() : { repos: [] };
+        const patch = sshHostPatch(config);
+        if (patch) {
+            saveConfig({ ...config, ...patch });
+            log('настройки: адреса репозиториев переведены на ssh.bitbucket.org');
+        }
+        for (const repo of config.repos ?? []) if (isCloned(repo.slug)) fixOrigin(cloneDir(repo.slug));
+        mark('sshHost');
+    }
 };

@@ -7,8 +7,10 @@ export const INPUT_DIR_NAME = '.pr-review';
 
 // Сеть может пропасть посреди fetch (сон Mac, смена VPN): без этого ssh ждёт данных из мёртвого соединения
 // часами, и вместе с ним стоит весь сервис. Keepalive рвёт такое соединение примерно за минуту.
-// Переменные наследуют все дочерние git — и ревью, и доработка с её push; свой GIT_SSH_COMMAND пользователя не трогаем
-process.env.GIT_SSH_COMMAND ??= 'ssh -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4';
+// Переменные наследуют все дочерние git — и ревью, и доработка с её push; свой GIT_SSH_COMMAND пользователя не трогаем.
+// accept-new: в фоне нет терминала, и неизвестный ключ хоста (новый ssh.bitbucket.org, #76) ронял бы каждый fetch.
+// Принимается только ключ хоста, которого ещё нет в known_hosts; изменившийся ключ по-прежнему отклоняется
+process.env.GIT_SSH_COMMAND ??= 'ssh -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o StrictHostKeyChecking=accept-new';
 process.env.GIT_HTTP_LOW_SPEED_LIMIT ??= '1000';
 process.env.GIT_HTTP_LOW_SPEED_TIME ??= '60';
 
@@ -24,6 +26,11 @@ const git = (cwd, args, timeout) => {
     }
 };
 
+// Bitbucket перенёс SSH на ssh.bitbucket.org, старый bitbucket.org SSH не принимает (#76).
+// Старый адрес встречается в config.json, в клонах и в ответе API — меняем его везде, где git идёт в сеть
+const OLD_BITBUCKET_SSH = /^(ssh:\/\/)?git@bitbucket\.org([:/])/;
+export const bitbucketSshRemote = (remote) => remote?.replace(OLD_BITBUCKET_SSH, '$1git@ssh.bitbucket.org$2') ?? remote;
+
 export const cloneDir = (slug) => join(REPOS_DIR, slug);
 export const isCloned = (slug) => existsSync(join(cloneDir(slug), '.git'));
 
@@ -34,15 +41,16 @@ export const ensureClone = (repo) => {
     // Клон идёт во временную папку: воркер и окно настроек могут клонировать одновременно,
     // и никто не должен принять недокачанную копию за готовую
     const tmp = join(REPOS_DIR, `.${repo.slug}.${process.pid}.tmp`);
+    const remote = bitbucketSshRemote(repo.remote);
     mkdirSync(REPOS_DIR, { recursive: true });
     rmSync(tmp, { recursive: true, force: true });
     try {
         // Клон с локальной копии экономит сеть; объекты копируются, так что клоны дальше независимы
         if (repo.source && existsSync(repo.source)) {
             git(REPOS_DIR, ['clone', '--quiet', '--no-local', repo.source, tmp], CLONE_TIMEOUT_MS);
-            git(tmp, ['remote', 'set-url', 'origin', repo.remote]);
+            git(tmp, ['remote', 'set-url', 'origin', remote]);
         } else {
-            git(REPOS_DIR, ['clone', '--quiet', repo.remote, tmp], CLONE_TIMEOUT_MS);
+            git(REPOS_DIR, ['clone', '--quiet', remote, tmp], CLONE_TIMEOUT_MS);
         }
         appendFileSync(join(tmp, '.git/info/exclude'), `\n/${INPUT_DIR_NAME}/\n`);
         if (isCloned(repo.slug)) {
@@ -94,8 +102,18 @@ const pruneOneByOne = (dir) => {
     }
 };
 
+// Клон, скачанный до переезда Bitbucket на ssh.bitbucket.org (#76), получает новый адрес перед сетью.
+// Worktree доработки и архитектурного ревью берут origin из этого же клона
+export const fixOrigin = (dir) => {
+    const origin = originOf(dir);
+    const fixed = bitbucketSshRemote(origin);
+    if (origin && fixed !== origin) git(dir, ['remote', 'set-url', 'origin', fixed]);
+    return fixed;
+};
+
 export const fetchOrigin = (dir) => {
     removeStaleLocks(dir);
+    fixOrigin(dir);
     // Иначе fetch запускает gc (в новых git — maintenance) в фоне, тот держит блокировки ссылок, и следующий fetch на них падает
     git(dir, ['config', 'gc.autoDetach', 'false']);
     git(dir, ['config', 'maintenance.autoDetach', 'false']);

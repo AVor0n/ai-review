@@ -20,7 +20,7 @@ const PID_FILE = join(DATA_DIR, 'worker.pid');
 const PRS_DIR = join(DATA_DIR, 'prs');
 const RUN_REQUEST_FILE = join(DATA_DIR, 'run-requested');
 const QUEUE_DIR = join(DATA_DIR, 'queue');
-const CONFIG_FILE = join(TOOL_DIR, 'config.json');
+export const CONFIG_FILE = join(TOOL_DIR, 'config.json');
 const RECENT_LIMIT = 30;
 
 export const loadConfig = () => JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));

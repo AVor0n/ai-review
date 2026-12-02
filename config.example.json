@@ -19,7 +19,7 @@
         {
             "workspace": "your-workspace",
             "slug": "your-repo",
-            "remote": "git@bitbucket.org:your-workspace/your-repo.git",
+            "remote": "git@ssh.bitbucket.org:your-workspace/your-repo.git",
             "source": "/path/to/your-repo"
         }
     ],
