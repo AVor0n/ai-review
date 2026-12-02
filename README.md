@@ -194,11 +194,11 @@ The service runs on Linux and in WSL2 the same way as on macOS. On Windows the t
     bin/pr-reviewer run --dry-run --pr <id>
     ```
 
-    The service reviews in the background while WSL runs. To keep it independent of an open terminal, `install.sh` enables `loginctl enable-linger` (if it cannot, it prints the `sudo` command). Log — `~/.local/state/pr-reviewer/worker.log`.
+    On Windows the service reviews in the background while the tray app runs (it starts at sign-in, see "Tray app"): WSL shuts the distribution down about 20 seconds after the last Windows process connected to it exits, and systemd services do not keep it alive. The app keeps a hidden `wsl.exe -e sleep infinity` in the default distribution and ends it when the app quits. Without the app the service runs only while an Ubuntu terminal is open. `install.sh` also enables `loginctl enable-linger` (if it cannot, it prints the `sudo` command), so the service does not depend on a login session. Log — `~/.local/state/pr-reviewer/worker.log`.
 
 7. Install the tray app in Windows — see "Tray app".
 
-**Limitations.** WSL runs while Windows is awake: turn off sleep in "Settings → System → Power" if reviews are needed at night. Where `cursor-agent` keeps its sign-in on Linux is not checked yet — if Cursor does not start, take it out of background review: `bin/pr-reviewer agent set cursor --auto off`.
+**Limitations.** WSL runs while Windows is awake: turn off sleep in "Settings → System → Power" if reviews are needed at night. Cursor needs no sign-in on Linux: the key from `secret set cursor` is passed to `cursor-agent` in `CURSOR_API_KEY` (checked in WSL on 02.12 with `cursor-agent` from the official installer in `~/.local/bin`).
 
 ## Local API
 

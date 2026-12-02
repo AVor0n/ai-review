@@ -125,6 +125,68 @@ fn api_token() -> Result<String, String> {
     }
 }
 
+// WSL выключает дистрибутив через 15–20 с, если к нему не подключён ни один процесс из Windows: службы systemd и linger
+// его не держат, и без открытого терминала Ubuntu сервис не ревьюил (#75). Пока приложение работает, держим скрытый
+// `wsl.exe -e sleep infinity` — в дистрибутиве по умолчанию, как и остальные вызовы wsl.exe здесь. Процесс в задании
+// Windows с KILL_ON_JOB_CLOSE: задание закрывается вместе с приложением — при выходе и при падении, — и держатель
+// завершается, а с ним и sleep в Linux. Завершился сам (wsl --shutdown, нет WSL) — перезапуск; падает сразу — пауза растёт до 5 минут
+#[cfg(target_os = "windows")]
+fn keep_wsl_alive() {
+    use std::os::windows::{io::AsRawHandle, process::CommandExt};
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const RESTART: Duration = Duration::from_secs(5);
+    const MAX_PAUSE: Duration = Duration::from_secs(300);
+    // Без задания держатель пережил бы приложение — тогда лучше не запускать его вовсе
+    let job = unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        if SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _, size) == 0 {
+            return;
+        }
+        // HANDLE — сырой указатель, между потоками его передаём числом; закрывает задание сама система при выходе
+        job as usize
+    };
+    std::thread::spawn(move || {
+        let mut pause = RESTART;
+        loop {
+            let started = Instant::now();
+            let child = Command::new("wsl.exe")
+                .args(["-e", "sleep", "infinity"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn();
+            if let Ok(mut child) = child {
+                if unsafe { AssignProcessToJobObject(job as _, child.as_raw_handle() as _) } == 0 {
+                    let _ = child.kill();
+                    return;
+                }
+                let _ = child.wait();
+            }
+            // Проработал дольше минуты — перезапуск через 5 с; падает сразу — каждая следующая пауза вдвое длиннее
+            let lasted = started.elapsed() > Duration::from_secs(60);
+            if lasted {
+                pause = RESTART;
+            }
+            std::thread::sleep(pause);
+            if !lasted {
+                pause = (pause * 2).min(MAX_PAUSE);
+            }
+        }
+    });
+}
+
 // Почему сервис не отвечает (#70): на Windows он живёт в WSL, и команда перезапуска бесполезна, если юнита там нет.
 // "missing" — в WSL нет юнита pr-reviewer-api, "no-wsl" — нет WSL или дистрибутива, "installed" — юнит есть
 // или понять не удалось: тогда баннер как раньше, с командой перезапуска. На macOS и Linux — всегда "installed"
@@ -634,6 +696,9 @@ pub fn run() {
                     let _ = autostart.enable();
                 }
             }
+            // Второй экземпляр сюда не доходит: его закрывает single-instance, поэтому держатель WSL один на запуск
+            #[cfg(target_os = "windows")]
+            keep_wsl_alive();
             Ok(())
         })
         .on_window_event(|window, event| match (window.label(), event) {

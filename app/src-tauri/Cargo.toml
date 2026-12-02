@@ -26,6 +26,10 @@ tauri-plugin-opener = "2"
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6"
 
+# Задание Windows для держателя WSL (#75): процесс умирает вместе с приложением. Версия — уже в Cargo.lock через tauri
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
 # Proc-macro библиотеки после strip на новых macOS не грузятся (dyld: mis-aligned LINKEDIT string pool) — их не обрезаем
 [profile.release.build-override]
 strip = false
