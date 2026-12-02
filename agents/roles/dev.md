@@ -19,8 +19,10 @@
 
 - #70 (баннер «не установлен / остановлен», f7bdcf8): In review, CI зелёный; баннер на экране не смотрели → qa или пользователь на сборке из CI.
 - #71 (пометка «правки не закоммичены» в CI, 7a736b9): In review → проверить итог прогона app 45871592934 и «Настройки» его сборки.
+- #76 (SSH ssh.bitbucket.org, 7ee1b00): In review → у пользователя мигрирует только после `./install.sh` (с его разрешения); обход PM в `~/.ssh/config` оставить.
+- #75 (держатель WSL, d571f5f): In review → «10 минут без терминала» на сборке из run 46898615213, предварительно снять ручной держатель PM.
 - #66 (модели по задачам): ждёт одобрения макета пользователем (`agents/design/mockups/2026-11-27-tauri-task-models.html`, пока не в git) → In progress; строки — сразу в оба словаря.
-- Релиз 0.2.0 (Q77): после влития #66 спросить пользователя в этой сессии о выпуске — подъём версии, тег `app-v0.2.0`, `gh workflow run app --ref app-v0.2.0`. Войдут #68, #70, #71, #73, #66.
+- Релиз 0.2.0 (Q77): после влития #66 спросить пользователя в этой сессии о выпуске — подъём версии, тег `app-v0.2.0`, `gh workflow run app --ref app-v0.2.0`. Войдут #68, #70, #71, #73, #75, #66.
 - #64: кода пока не требует.
 - Хвосты на этом Mac, удалять только с согласия пользователя: stash «claude: auto-stash b30-tauri-app 2026-11-26 before history rewrite (#35)» и зеркало `~/tools/pr-reviewer-backup-2026-11-26.git` (копия до переписывания истории).
 
@@ -37,4 +39,5 @@
 - **Предупреждение сборки** `INEFFECTIVE_DYNAMIC_IMPORT` про `@tauri-apps/api/core` (из `i18n/index.ts`) безвредно, сборка проходит.
 - **Rust на Windows** (26.11): MSVC Build Tools нет. Стоят `scoop install rustup mingw` и тулчейн `1.95.0-x86_64-pc-windows-gnu`; проверка — `cargo +1.95.0-x86_64-pc-windows-gnu check` в `app/src-tauri`, в PATH нужны `~/scoop/persist/rustup/.cargo/bin` и `~/scoop/apps/mingw/current/bin` (без него — «dlltool not found»). Полная сборка exe — workflow `app` на `main` (без тега релиза нет); новый запуск на той же ветке отменяет идущий.
 - **autocrlf на Windows**: перезаписанный файл с LF (`gen:api` → `schema.d.ts`) `git status` считает изменённым, хотя `git diff` пустой — отсюда #71. После `npm run build` верни файл через `git checkout --`.
+- **`npm test` сервиса на Windows** не идёт (висит в node под Windows). Гонять в WSL на ext4: выгрузить `git archive HEAD` во временную папку и наложить патч из Windows-git (`git diff HEAD > patch`, `git apply`). Прямо с `/mnt/c` 6 тестов диффа падают из-за CRLF рабочей копии.
 - **Значок в строке меню** для computer-use ищи по скриншоту: рядом есть похожие значки, клик по координатам вслепую попадает в чужое приложение.
